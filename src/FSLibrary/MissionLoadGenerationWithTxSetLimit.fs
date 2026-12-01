@@ -22,7 +22,11 @@ let loadGenerationWithTxSetLimit (context: MissionContext) =
 
     let context =
         { context.WithSmallLoadgenOptions with
-              coreResources = MediumTestResources
+              // At 1000 tx/s the load generator alone needs close to a full
+              // core on the main thread, so the 1 vCPU limit of
+              // MediumTestResources starves consensus. Use the same resources
+              // as ProtocolUpgradeWithLoad, which runs at the same rate.
+              coreResources = UpgradeResources
               numAccounts = 50000
               numTxs = 50000
               txRate = 1000
