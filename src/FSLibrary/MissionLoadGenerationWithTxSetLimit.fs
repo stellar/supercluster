@@ -17,19 +17,20 @@ let loadGenerationWithTxSetLimit (context: MissionContext) =
             "core"
             { CoreSetOptions.GetDefault context.image with
                   invariantChecks = AllInvariantsExceptEvents
+                  // Close ledgers every 5 s, so 1000-tx sets hold ~200 tx/s
+                  // and a modest tx rate is enough to keep the queue full.
+                  accelerateTime = false
                   dumpDatabase = false
                   updateSorobanCosts = Some(true) }
 
     let context =
         { context.WithSmallLoadgenOptions with
-              // At 1000 tx/s the load generator alone needs close to a full
-              // core on the main thread, so the 1 vCPU limit of
-              // MediumTestResources starves consensus. Use the same resources
-              // as ProtocolUpgradeWithLoad, which runs at the same rate.
+              // Use the same resources as ProtocolUpgradeWithLoad, which runs
+              // at the same rate.
               coreResources = UpgradeResources
               numAccounts = 50000
-              numTxs = 50000
-              txRate = 1000
+              numTxs = 30000
+              txRate = 400
               skipLowFeeTxs = true
               genesisTestAccountCount = Some 50000 }
 

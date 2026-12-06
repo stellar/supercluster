@@ -18,6 +18,9 @@ let protocolUpgradeWithLoad (context: MissionContext) =
             "core"
             { CoreSetOptions.GetDefault context.image with
                   invariantChecks = AllInvariantsExceptEvents
+                  // Close ledgers every 5 s, so 1000-tx sets hold ~200 tx/s
+                  // and a modest tx rate is enough to keep the queue full.
+                  accelerateTime = false
                   dumpDatabase = false
                   updateSorobanCosts = Some(true)
                   // Set `quorumSetConfigType` to `RequireAutoQset` as an extra
@@ -29,8 +32,8 @@ let protocolUpgradeWithLoad (context: MissionContext) =
         { context.WithSmallLoadgenOptions with
               coreResources = UpgradeResources
               numAccounts = 20000
-              numTxs = 50000
-              txRate = 1000
+              numTxs = 30000
+              txRate = 400
               skipLowFeeTxs = true
               genesisTestAccountCount = Some 20000 }
 
