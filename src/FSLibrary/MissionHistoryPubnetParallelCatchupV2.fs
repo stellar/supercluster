@@ -223,9 +223,7 @@ let installProject (context: MissionContext) =
         |> String.concat ","
         |> setOptions.Add
 
-    // Expand tilde in kubeconfig path before setting environment variable
-    let expandedKubeCfg = ExpandHomeDirTilde context.kubeCfg
-    Environment.SetEnvironmentVariable("KUBECONFIG", expandedKubeCfg)
+    SetKubeConfigEnvForShellOuts context.kubeCfg
 
     RunShellCommand [| "helm"
                        "install"

@@ -29,19 +29,58 @@ let ExpandHomeDirTilde (s: string) : string =
     else
         s
 
+// The kubeconfig file to use, or None to use the pod's service account instead: when that file
+// doesn't exist and we are running inside a cluster (e.g. the mission driver run as a pod).
+let ResolveKubeConfigFile (cfgFile: string) : string option =
+    let expanded = ExpandHomeDirTilde cfgFile
+
+    if not (IO.File.Exists expanded) && KubernetesClientConfiguration.IsInCluster() then
+        None
+    else
+        Some expanded
+
+// Points kubectl and helm shell-outs at the same cluster ConnectToCluster uses: the kubeconfig
+// file, or, in-cluster, no KUBECONFIG at all, so they use the pod's service account themselves.
+let SetKubeConfigEnvForShellOuts (cfgFile: string) =
+    Environment.SetEnvironmentVariable("KUBECONFIG", Option.toObj (ResolveKubeConfigFile cfgFile))
+
 type ProcResult =
     | RanSuccess
     | RanWithError of int
     | DidNotRun
     | DidNotComplete of couldStop: bool
 
+let private newKubeClient (clientConfig: KubernetesClientConfiguration) : Kubernetes =
+    // Disable HTTP2 to avoid intermittent issues with the cluster
+    clientConfig.DisableHttp2 <- true
+    // Rides out apiserver 429s for every call this client makes, and must stay
+    // well under clientConfig.HttpClientTimeout (100s), which bounds the whole
+    // handler chain and surfaces as a TaskCanceledException that loses the 429.
+    new k8s.Kubernetes(clientConfig, new ApiRateLimit.ThrottleRetryHandler(System.TimeSpan.FromSeconds 60.0))
+
+// Connects with the pod's service account. The client re-reads the projected
+// token as the kubelet rotates it, so long missions outlive the token's expiry.
+let private connectInCluster (nsOpt: string option) : (Kubernetes * string) =
+    LogInfo "Connecting to cluster using the in-cluster service account"
+    let clientConfig = KubernetesClientConfiguration.InClusterConfig()
+
+    let ns =
+        match nsOpt with
+        | Some ns ->
+            LogInfo "Using explicit namespace '%s'" ns
+            ns
+        | None ->
+            let ns = clientConfig.Namespace.Trim()
+            LogInfo "Using namespace '%s' from the service account" ns
+            ns
+
+    (newKubeClient clientConfig, ns)
+
 // Loads a config file and builds a Kubernetes client object connected to the
 // cluster described by it. Takes an optional explicit namespace and returns a
 // resolved namespace, which will be taken from the config file if no explicit
 // namespace is provided.
-let ConnectToCluster (cfgFile: string) (nsOpt: string option) : (Kubernetes * string) =
-    let cfgFileExpanded = ExpandHomeDirTilde cfgFile
-
+let private connectWithKubeConfig (cfgFileExpanded: string) (nsOpt: string option) : (Kubernetes * string) =
     let runKubectl (args: List<string>) (sensitiveArgs: List<string>) : ProcResult =
         let args = [ "--kubeconfig"; cfgFileExpanded ] @ args
 
@@ -189,15 +228,15 @@ let ConnectToCluster (cfgFile: string) (nsOpt: string option) : (Kubernetes * st
     let kCfg = Option.defaultValue cfgInit newConfig
 
     let clientConfig = KubernetesClientConfiguration.BuildConfigFromConfigObject(kCfg)
-    // Disable HTTP2 to avoid intermittent issues with the cluster
-    clientConfig.DisableHttp2 <- true
-    // Rides out apiserver 429s for every call this client makes, and must stay
-    // well under clientConfig.HttpClientTimeout (100s), which bounds the whole
-    // handler chain and surfaces as a TaskCanceledException that loses the 429.
-    let kube =
-        new k8s.Kubernetes(clientConfig, new ApiRateLimit.ThrottleRetryHandler(System.TimeSpan.FromSeconds 60.0))
+    (newKubeClient clientConfig, ns)
 
-    (kube, ns)
+// Connects to the cluster from the kubeconfig file or, when that file doesn't
+// exist and we run inside a cluster, with the pod's service account. Takes an
+// optional explicit namespace and returns the resolved namespace.
+let ConnectToCluster (cfgFile: string) (nsOpt: string option) : (Kubernetes * string) =
+    match ResolveKubeConfigFile cfgFile with
+    | Some cfgFileExpanded -> connectWithKubeConfig cfgFileExpanded nsOpt
+    | None -> connectInCluster nsOpt
 
 // Prints the stellar-core StatefulSets and Pods on the provided cluster
 let PollCluster (kube: Kubernetes) (ns: string) =

@@ -19,7 +19,11 @@ open System.Threading
 
 
 type KubeOption(kubeConfig: string, namespaceProperty: string option) =
-    [<Option('k', "kubeconfig", HelpText = "Kubernetes config file", Required = false, Default = "~/.kube/config")>]
+    [<Option('k',
+             "kubeconfig",
+             HelpText = "Kubernetes config file. If it doesn't exist and we run in a pod, the pod's service account is used.",
+             Required = false,
+             Default = "~/.kube/config")>]
     member self.KubeConfig = kubeConfig
 
     [<Option("namespace", HelpText = "Namespace to use, overriding kubeconfig.", Required = false)>]
@@ -152,7 +156,11 @@ type MissionOptions
         forceOldStyleTriggerTimer: bool option
     ) =
 
-    [<Option('k', "kubeconfig", HelpText = "Kubernetes config file", Required = false, Default = "~/.kube/config")>]
+    [<Option('k',
+             "kubeconfig",
+             HelpText = "Kubernetes config file. If it doesn't exist and we run in a pod, the pod's service account is used.",
+             Required = false,
+             Default = "~/.kube/config")>]
     member self.KubeConfig = kubeConfig
 
     [<Option('n', "num-nodes", HelpText = "Number of nodes in config", Required = false, Default = 5)>]
@@ -758,7 +766,7 @@ let main argv =
 
             // Point helm shell-outs (PCv2 release teardown) at the same cluster
             // the F# k8s client connected to.
-            System.Environment.SetEnvironmentVariable("KUBECONFIG", ExpandHomeDirTilde fc.KubeConfig)
+            SetKubeConfigEnvForShellOuts fc.KubeConfig
 
             // Hardcoded apiRateLimit: this verb is invoked manually and the
             // throttling is just for politeness with the kube API server.
@@ -797,7 +805,7 @@ let main argv =
                  // Point any helm shell-outs (used by the orphan sweep for
                  // PCv2 release teardown) at the same cluster the F# k8s
                  // client connected to.
-                 System.Environment.SetEnvironmentVariable("KUBECONFIG", ExpandHomeDirTilde mission.KubeConfig)
+                 SetKubeConfigEnvForShellOuts mission.KubeConfig
 
                  // Reap any orphan resources left by previously-killed mission
                  // processes before we start creating new ones. Safe under
