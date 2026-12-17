@@ -493,12 +493,28 @@ let onePerHostTerm (nonce: string) : V1PodAffinityTerm =
     V1PodAffinityTerm(labelSelector = selector, topologyKey = "kubernetes.io/hostname")
 
 
+// Add the part-of label the orphan sweep selects on. Copies the labels, since
+// they are often a shared Map that is also used as a selector.
+let withPartOfLabel (meta: V1ObjectMeta) : V1ObjectMeta =
+    let labels =
+        if isNull meta.Labels then
+            Dictionary<string, string>()
+        else
+            Dictionary<string, string>(meta.Labels)
+
+    labels.[CfgVal.partOfLabelKey] <- CfgVal.partOfLabelValue
+    meta.Labels <- labels
+    meta
+
 // Apply the per-run anchor owner reference to `meta` if one has been set on
 // `nCfg`. Pre-anchor (e.g. the anchor itself), this is a no-op. Once the
 // anchor exists every subsequent resource picks this up automatically, which
 // is what wires them into Kubernetes' built-in cascading deletion: a single
-// delete of the anchor GCs everything that points back at it.
+// delete of the anchor GCs everything that points back at it. Also adds the
+// part-of label, so every object built here is one the orphan sweep may reap.
 let applyAnchorOwner (nCfg: NetworkCfg) (meta: V1ObjectMeta) : V1ObjectMeta =
+    let meta = withPartOfLabel meta
+
     match nCfg.anchorOwnerRef with
     | Some owner ->
         meta.OwnerReferences <-

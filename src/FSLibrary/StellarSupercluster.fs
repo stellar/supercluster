@@ -285,7 +285,8 @@ let private createAnchor (kube: Kubernetes) (nCfg: NetworkCfg) (namespaceContent
     LogInfo "Creating anchor ConfigMap %s" name
     ApiRateLimit.sleepUntilNextRateLimitedApiCallTime rps
 
-    let body = V1ConfigMap(metadata = V1ObjectMeta(name = name, namespaceProperty = nsStr))
+    let body =
+        V1ConfigMap(metadata = (V1ObjectMeta(name = name, namespaceProperty = nsStr) |> withPartOfLabel))
 
     let created = kube.CreateNamespacedConfigMap(body = body, namespaceParameter = nsStr)
     namespaceContent.Add(created)

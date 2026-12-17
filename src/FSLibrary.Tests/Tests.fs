@@ -1260,3 +1260,15 @@ let ``core container env is unchanged when no extra variables are given`` () =
         [ "STELLAR_CORE_PEER_SHORT_NAME"; "ASAN_OPTIONS" ],
         c.Env |> Seq.map (fun e -> e.Name) |> List.ofSeq
     )
+
+[<Fact>]
+let ``part-of label is added without touching the shared labels map`` () =
+    let meta = k8s.Models.V1ObjectMeta(name = "x", labels = CfgVal.labels) |> withPartOfLabel
+    Assert.Equal(CfgVal.partOfLabelValue, meta.Labels.[CfgVal.partOfLabelKey])
+    Assert.Equal("stellar-core", meta.Labels.["app"])
+    Assert.False(CfgVal.labels.ContainsKey CfgVal.partOfLabelKey)
+
+[<Fact>]
+let ``part-of label is added when there are no labels`` () =
+    let meta = k8s.Models.V1ObjectMeta(name = "x") |> withPartOfLabel
+    Assert.Equal(CfgVal.partOfLabelValue, meta.Labels.[CfgVal.partOfLabelKey])

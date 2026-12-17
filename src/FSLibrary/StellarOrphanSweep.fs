@@ -9,6 +9,7 @@ open System.Text.RegularExpressions
 open k8s
 open k8s.Models
 
+open StellarCoreCfg
 open Logging
 open ScriptUtils
 open GatewayApiModels
@@ -20,6 +21,13 @@ let defaultMaxAgeDays = 2
 
 let private isOlderThan (cutoff: DateTime) (meta: V1ObjectMeta) : bool =
     meta.CreationTimestamp.HasValue && meta.CreationTimestamp.Value < cutoff
+
+// Only objects supercluster created carry this label. Anything else in the
+// namespace (another tool's Deployments, Services, ConfigMaps...) is left alone.
+let private isOurs (meta: V1ObjectMeta) : bool =
+    not (isNull meta.Labels)
+    && meta.Labels.ContainsKey CfgVal.partOfLabelKey
+    && meta.Labels.[CfgVal.partOfLabelKey] = CfgVal.partOfLabelValue
 
 let private sweepKind
     (apiRateLimit: int)
@@ -41,7 +49,7 @@ let private sweepKind
             Seq.empty
 
     for meta in items do
-        if isOlderThan cutoff meta then
+        if isOurs meta && isOlderThan cutoff meta then
             try
                 LogInfo
                     "Orphan sweep: deleting %s/%s (created %s)"
@@ -55,13 +63,14 @@ let private sweepKind
 
 // Delete resources older than `cutoff` in the given namespace. Targets the same
 // resource type set the retired `clean` verb did (Service, ConfigMap,
-// StatefulSet, Ingress, Job, DaemonSet, Deployment) plus ownerless Pods, and
-// also helm-uninstalls any `parallel-catchup-*` releases (PCv2) so helm's
-// release secrets get tidied along with the workloads.
+// StatefulSet, Ingress, Job, DaemonSet, Deployment) plus ownerless Pods, but
+// only objects with supercluster's part-of label. It also helm-uninstalls any
+// `parallel-catchup-*` releases (PCv2) so helm's release secrets get tidied
+// along with the workloads.
 //
 // Used by both the automatic on-startup orphan sweep (cutoff = now - 2 days)
 // and the explicit `force-clean-namespace` verb (cutoff = DateTime.MaxValue,
-// i.e. everything).
+// i.e. everything supercluster created).
 let private sweepWithCutoff (cutoff: DateTime) (kube: Kubernetes) (ns: string) (apiRateLimit: int) : unit =
     LogInfo "Orphan sweep starting: namespace=%s cutoff=%s" ns (cutoff.ToString("o"))
 
@@ -219,8 +228,8 @@ let sweep (kube: Kubernetes) (ns: string) (apiRateLimit: int) (maxAgeDays: int) 
     let cutoff = DateTime.UtcNow.AddDays(-(float maxAgeDays))
     sweepWithCutoff cutoff kube ns apiRateLimit
 
-// Unconditional namespace wipe: delete every supercluster-targeted resource
-// type in the namespace regardless of age. Equivalent to the retired `clean`
+// Unconditional wipe: delete everything supercluster created in the namespace,
+// regardless of age. Equivalent to the retired `clean`
 // verb. Exposed via the `force-clean-namespace` CLI verb for explicit recovery
 // when ops want to reset a namespace without waiting for the next mission run.
 let forceCleanNamespace (kube: Kubernetes) (ns: string) (apiRateLimit: int) : unit =

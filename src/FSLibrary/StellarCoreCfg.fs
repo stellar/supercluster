@@ -27,6 +27,12 @@ module CfgVal =
     // distinguish pods belonging to different supercluster runs sharing a
     // namespace (used for scheduling isolation; see StellarKubeSpecs.Affinity).
     let runNonceLabelKey = "run-nonce"
+    // On every object supercluster creates (and the parallel-catchup chart's).
+    // The orphan sweep only deletes objects carrying it, so it leaves alone
+    // anything else that shares the namespace.
+    let partOfLabelKey = "app.kubernetes.io/part-of"
+    let partOfLabelValue = "stellar-supercluster"
+    let partOfLabelSelector = partOfLabelKey + "=" + partOfLabelValue
     // Marks the stellar-core StatefulSet pods (validators and watchers alike)
     // as opposed to job pods and the HTTP proxy, which share the `app` label,
     // when --one-stellar-core-per-host places them one per worker node. Used to

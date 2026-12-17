@@ -2,6 +2,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ .Release.Name }}-stellar-core
+  labels:
+    app.kubernetes.io/part-of: stellar-supercluster
 spec:
   clusterIP: None
   selector:
@@ -14,6 +16,8 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: stellar-supercluster-{{ .Release.Name }}
+  labels:
+    app.kubernetes.io/part-of: stellar-supercluster
   {{- if .Values.service_account.annotations }}
   annotations:
     {{- range .Values.service_account.annotations }}
@@ -27,6 +31,7 @@ kind: Pod
 metadata:
   name: {{ $.Release.Name }}-stellar-core-{{ $i }}
   labels:
+    app.kubernetes.io/part-of: stellar-supercluster
     app: {{ $.Release.Name }}-stellar-core
     worker-index: {{ $i | quote }}
 spec:
@@ -129,6 +134,8 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-worker-script
+  labels:
+    app.kubernetes.io/part-of: stellar-supercluster
 data:
   worker.sh: |-
     {{- (.Files.Get "files/worker.sh") | nindent 4 }}
@@ -137,6 +144,8 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-stellar-core-config
+  labels:
+    app.kubernetes.io/part-of: stellar-supercluster
 data:
   stellar-core.cfg: |-
     {{- if .Values.worker.catchup_skip_known_results_for_testing }}
@@ -158,6 +167,8 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-worker-config
+  labels:
+    app.kubernetes.io/part-of: stellar-supercluster
 data:
   REDIS_HOST: "{{ .Values.redis.hostname }}"
   REDIS_PORT: "{{ .Values.redis.port }}"
