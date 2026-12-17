@@ -34,6 +34,9 @@ metadata:
     app.kubernetes.io/part-of: stellar-supercluster
     app: {{ $.Release.Name }}-stellar-core
     worker-index: {{ $i | quote }}
+  annotations:
+    # A bare pod: if Karpenter moved it, its catchup job would be lost.
+    karpenter.sh/do-not-disrupt: "true"
 spec:
   # Bare pods have no controller to give them stable DNS, so hostname/subdomain
   # supply the same `<pod>.<service>.<ns>.svc` name the old controller did.

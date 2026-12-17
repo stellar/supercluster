@@ -64,6 +64,8 @@ spec:
         prometheus.io/scrape: "true"
         prometheus.io/port: "8080"
         prometheus.io/path: "/prometheus"
+        # A replacement job monitor waits for a queue preload that never comes again.
+        karpenter.sh/do-not-disrupt: "true"
     spec:
       {{- with .Values.infraPriorityClassName }}
       priorityClassName: {{ . }}

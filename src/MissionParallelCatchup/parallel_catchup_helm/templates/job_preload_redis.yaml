@@ -6,6 +6,9 @@ metadata:
     app.kubernetes.io/part-of: stellar-supercluster
 spec:
   template:
+    metadata:
+      annotations:
+        karpenter.sh/do-not-disrupt: "true"
     spec:
       {{- with .Values.infraPriorityClassName }}
       priorityClassName: {{ . }}

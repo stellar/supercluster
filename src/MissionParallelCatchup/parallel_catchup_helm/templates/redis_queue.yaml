@@ -28,6 +28,9 @@ spec:
     metadata:
       labels:
         app: {{ .Values.redis.hostname }}
+      annotations:
+        # The job queue lives only in this pod's memory: keep Karpenter from moving it mid-run.
+        karpenter.sh/do-not-disrupt: "true"
     spec:
       {{- with .Values.infraPriorityClassName }}
       priorityClassName: {{ . }}
